@@ -1,0 +1,22 @@
+{
+  "name": "poker-table-tiler",
+  "version": "0.1.0",
+  "description": "Place online poker table windows into user-defined slots on Windows",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "tiler": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}
