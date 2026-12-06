@@ -14,7 +14,13 @@ title Poker Tiler
 echo Buscando actualizaciones...
 where git >nul 2>&1 && git pull --ff-only --quiet
 if errorlevel 1 echo (No se pudo actualizar; se usa la version actual.)
-call npm.cmd install --no-audit --no-fund --loglevel=error >nul
+rem Reinstall dependencies only when package-lock.json is newer than the installed tree.
+node -e "const f=require('fs');try{process.exit(f.statSync('package-lock.json').mtimeMs>f.statSync('node_modules/.package-lock.json').mtimeMs?1:0)}catch{process.exit(1)}"
+if errorlevel 1 (
+  echo Instalando dependencias...
+  call npm.cmd install --no-audit --no-fund --loglevel=error >nul
+)
+title Poker Tiler
 if not exist config.json copy config.example.json config.json >nul
 
 node src\cli.ts menu

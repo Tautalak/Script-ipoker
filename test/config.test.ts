@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { ConfigError, loadBuiltInSites, mergeSites, parseConfig, saveConfig } from '../src/config.ts';
+import { ConfigError, deleteLayout, loadBuiltInSites, mergeSites, parseConfig, renameLayout, saveConfig } from '../src/config.ts';
 
 const exampleRaw = () => JSON.parse(readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'));
 
@@ -92,5 +92,37 @@ describe('mergeSites', () => {
   it('keeps built-in order and appends custom ones', () => {
     const merged = mergeSites([{ name: 'a', exe: 'a.exe' }], [{ name: 'b', exe: 'b.exe' }]);
     assert.deepEqual(merged.map((s) => s.name), ['a', 'b']);
+  });
+});
+
+describe('layout editing', () => {
+  const make = () => parseConfig({
+    layouts: {
+      a: { slots: [{ x: 0, y: 0, width: 1, height: 1 }] },
+      b: { slots: [{ x: 1, y: 1, width: 1, height: 1 }] },
+      c: { slots: [{ x: 2, y: 2, width: 1, height: 1 }] },
+    },
+  });
+
+  it('deletes a layout', () => {
+    const config = make();
+    deleteLayout(config, 'b');
+    assert.deepEqual(Object.keys(config.layouts), ['a', 'c']);
+    assert.throws(() => deleteLayout(config, 'b'), ConfigError);
+  });
+
+  it('renames keeping order and slots', () => {
+    const config = make();
+    renameLayout(config, 'b', 'six');
+    assert.deepEqual(Object.keys(config.layouts), ['a', 'six', 'c']);
+    assert.equal(config.layouts.six?.slots[0]?.x, 1);
+  });
+
+  it('refuses to rename onto an existing, empty or missing name', () => {
+    const config = make();
+    assert.throws(() => renameLayout(config, 'a', 'c'), ConfigError);
+    assert.throws(() => renameLayout(config, 'a', '  '), ConfigError);
+    assert.throws(() => renameLayout(config, 'zzz', 'y'), ConfigError);
+    assert.deepEqual(Object.keys(config.layouts), ['a', 'b', 'c']);
   });
 });

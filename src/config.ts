@@ -71,6 +71,23 @@ export function saveConfig(path: string, config: Config): void {
   writeFileSync(path, `${JSON.stringify(persisted, null, 2)}\n`, 'utf8');
 }
 
+export function deleteLayout(config: Config, name: string): void {
+  if (!config.layouts[name]) throw new ConfigError(`Layout "${name}" not found`);
+  delete config.layouts[name];
+}
+
+export function renameLayout(config: Config, from: string, to: string): void {
+  const layout = config.layouts[from];
+  if (!layout) throw new ConfigError(`Layout "${from}" not found`);
+  if (!to.trim()) throw new ConfigError('The new name cannot be empty');
+  if (to === from) return;
+  if (config.layouts[to]) throw new ConfigError(`Layout "${to}" already exists`);
+  // Rebuild to keep the menu order (renamed layout stays in place).
+  config.layouts = Object.fromEntries(
+    Object.entries(config.layouts).map(([name, l]) => (name === from ? [to, layout] : [name, l])),
+  );
+}
+
 /** Custom matchers win over built-in ones with the same name. */
 export function mergeSites(builtIn: readonly SiteMatcher[], custom: readonly SiteMatcher[]): SiteMatcher[] {
   const customNames = new Set(custom.map((s) => s.name));

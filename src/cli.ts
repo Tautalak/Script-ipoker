@@ -1,7 +1,9 @@
 import { createInterface } from 'node:readline/promises';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { ConfigError, loadConfig, saveConfig, type Config, type Layout } from './config.ts';
+import { ConfigError, deleteLayout, loadConfig, renameLayout, saveConfig, type Config, type Layout } from './config.ts';
 import { findTables, Magnet, matchSite, nearestSlot, SlotAssigner, sortByPosition, type Table } from './tables.ts';
+import { acquireLock, AlreadyRunningError } from './lock.ts';
 import { OVERLAY_FRAME_MS, RngOverlays } from './overlay.ts';
 import type * as Win32 from './win32.ts';
 
@@ -48,6 +50,21 @@ async function main(): Promise<void> {
   if (process.platform !== 'win32') throw new ConfigError('This tool only runs on Windows.');
   win32 = await import('./win32.ts');
   win32.enableDpiAwareness();
+
+  // Two long-running instances would fight over the same tables.
+  if (command === 'watch' || command === 'rng' || command === 'menu') {
+    try {
+      acquireLock(join(dirname(resolve(configPath)), 'tiler.lock'));
+    } catch (err) {
+      if (err instanceof AlreadyRunningError && command === 'menu') {
+        throw new ConfigError(
+          `Poker Tiler ya está abierto en otra ventana (PID ${err.pid}). Ciérrala antes de abrir otra.\n` +
+            '(Si no hay ninguna abierta, borra el archivo tiler.lock de la carpeta y vuelve a probar.)',
+        );
+      }
+      throw err;
+    }
+  }
 
   switch (command) {
     case 'list':
@@ -238,10 +255,12 @@ async function menu(configPath: string): Promise<void> {
 
     console.clear();
     console.log('=== Poker Tiler ===\n');
+    console.log(`Mesas detectadas ahora: ${describeDetected(config)}\n`);
     layouts.forEach(([name, l], i) => console.log(`  ${i + 1}) Jugar con "${name}" (${l.slots.length} mesas)`));
     if (layouts.length === 0) console.log('  (todavía no tienes layouts: usa G para crear uno)');
     console.log('  G) Guardar las mesas abiertas como layout');
     console.log('  R) Solo RNG, sin colocar mesas');
+    console.log('  E) Borrar o renombrar un layout');
     console.log('  V) Ver ventanas abiertas (para configurar una sala nueva)');
     console.log('  S) Salir\n');
 
@@ -262,6 +281,8 @@ async function menu(configPath: string): Promise<void> {
         await ask('\nHaz una captura de esta tabla y pulsa Enter para volver al menú.');
       } else if (choice === 'g') {
         await saveFromMenu(config, configPath);
+      } else if (choice === 'e') {
+        await editLayoutsFromMenu(config, configPath);
       } else if (choice === 's') {
         return;
       }
@@ -272,8 +293,43 @@ async function menu(configPath: string): Promise<void> {
   }
 }
 
+/** e.g. "pokerstars 4 · winamax 1", or a hint when nothing is recognised. */
+function describeDetected(config: Config): string {
+  const counts = new Map<string, number>();
+  for (const table of getTables(config, undefined, { includeMinimized: true })) {
+    counts.set(table.site, (counts.get(table.site) ?? 0) + 1);
+  }
+  if (counts.size === 0) return 'ninguna (abre alguna mesa; si no aparece, usa V)';
+  return [...counts].map(([site, n]) => `${site} ${n}`).join(' · ');
+}
+
+async function editLayoutsFromMenu(config: Config, configPath: string): Promise<void> {
+  const names = Object.keys(config.layouts);
+  if (names.length === 0) {
+    await ask('\nNo hay layouts. Pulsa Enter para volver al menú.');
+    return;
+  }
+  console.log('');
+  names.forEach((name, i) => console.log(`  ${i + 1}) ${name} (${config.layouts[name]?.slots.length ?? 0} mesas)`));
+  const picked = names[Number.parseInt(await ask('\n¿Qué layout? (número, Enter para cancelar): '), 10) - 1];
+  if (!picked) return;
+
+  const action = (await ask(`"${picked}": (b)orrar, (r)enombrar o Enter para cancelar: `)).toLowerCase();
+  if (action === 'b') {
+    if ((await ask(`¿Seguro que quieres borrar "${picked}"? (s/n): `)).toLowerCase() !== 's') return;
+    deleteLayout(config, picked);
+    saveConfig(configPath, config);
+    await ask(`\n"${picked}" borrado. Pulsa Enter para volver al menú.`);
+  } else if (action === 'r') {
+    const to = await ask('Nuevo nombre: ');
+    renameLayout(config, picked, to);
+    saveConfig(configPath, config);
+    await ask(`\n"${picked}" ahora se llama "${to}". Pulsa Enter para volver al menú.`);
+  }
+}
+
 async function saveFromMenu(config: Config, configPath: string): Promise<void> {
-  console.log('\nColoca en Winamax las mesas abiertas exactamente donde las quieres.');
+  console.log('\nColoca las mesas abiertas exactamente donde las quieres.');
   const name = (await ask('Nombre del layout [main]: ')) || 'main';
   if (config.layouts[name]) {
     const ok = (await ask(`"${name}" ya existe. ¿Sobrescribir? (s/n): `)).toLowerCase();
@@ -323,6 +379,6 @@ function requireName(name: string | undefined): string {
 }
 
 main().then(() => process.exit(0), (err: unknown) => {
-  console.error(err instanceof ConfigError ? err.message : err);
+  console.error(err instanceof ConfigError || err instanceof AlreadyRunningError ? err.message : err);
   process.exit(1);
 });

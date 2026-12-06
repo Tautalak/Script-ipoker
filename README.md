@@ -33,10 +33,15 @@ It puts a **Poker Tiler** shortcut on the desktop. Double-clicking it:
 
 1. asks for administrator rights (needed when the poker client runs elevated),
 2. updates the tool (`git pull`) and its dependencies,
-3. opens a menu: play with one of your saved layouts (tiling + magnet + RNG), save the open
-   tables as a layout, or show only the RNG.
+3. opens a menu that shows how many tables of each room are recognised right now, and lets
+   you play with one of your saved layouts (tiling + magnet + RNG), save the open tables as a
+   layout, delete or rename a layout, show only the RNG, or list open windows (to add a room).
 
 While playing, press **Q** in that window to go back to the menu.
+
+Only one instance can run at a time (`watch`, `rng` and the menu share a lock file,
+`tiler.lock`): two instances would fight over the same tables. A lock left behind by a closed
+window is taken over automatically.
 
 ## Workflow
 
