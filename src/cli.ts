@@ -242,6 +242,7 @@ async function menu(configPath: string): Promise<void> {
     if (layouts.length === 0) console.log('  (todavía no tienes layouts: usa G para crear uno)');
     console.log('  G) Guardar las mesas abiertas como layout');
     console.log('  R) Solo RNG, sin colocar mesas');
+    console.log('  V) Ver ventanas abiertas (para configurar una sala nueva)');
     console.log('  S) Salir\n');
 
     const choice = (await ask('Elige una opción: ')).toLowerCase();
@@ -255,6 +256,10 @@ async function menu(configPath: string): Promise<void> {
       } else if (choice === 'r') {
         console.log('\nRNG activo. Pulsa Q para volver al menú.\n');
         await watch(config, undefined, undefined);
+      } else if (choice === 'v') {
+        console.log('');
+        list(config, false);
+        await ask('\nHaz una captura de esta tabla y pulsa Enter para volver al menú.');
       } else if (choice === 'g') {
         await saveFromMenu(config, configPath);
       } else if (choice === 's') {
