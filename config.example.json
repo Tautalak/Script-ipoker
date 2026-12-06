@@ -1,24 +1,6 @@
 {
   "pollIntervalMs": 500,
   "magnet": true,
-  "sites": [
-    {
-      "name": "pokerstars",
-      "exe": "PokerStars.exe",
-      "classPattern": "^PokerStarsTableFrameClass$",
-      "titleExcludePattern": "Lobby",
-      "minWidth": 300,
-      "minHeight": 200
-    },
-    {
-      "name": "winamax",
-      "exe": "Winamax.exe",
-      "classPattern": "^Chrome_WidgetWin_1$",
-      "titleExcludePattern": "^Winamax$",
-      "minWidth": 300,
-      "minHeight": 200
-    }
-  ],
   "layouts": {
     "grid4": {
       "slots": [

@@ -32,7 +32,10 @@ export interface Config {
   pollIntervalMs: number;
   /** A table the user moves snaps to the nearest slot (swapping if it's taken). */
   magnet: boolean;
+  /** Effective matchers: the built-in ones (sites.json) plus/overridden by `customSites`. */
   sites: SiteMatcher[];
+  /** The user's own matchers from config.json. A name equal to a built-in one replaces it. */
+  customSites: SiteMatcher[];
   layouts: Record<string, Layout>;
   rng: RngConfig;
 }
@@ -47,27 +50,55 @@ export function loadConfig(path: string): Config {
     const hint = (err as NodeJS.ErrnoException).code === 'ENOENT' ? ' (copy config.example.json to config.json)' : '';
     throw new ConfigError(`Cannot read config "${path}": ${(err as Error).message}${hint}`);
   }
-  return parseConfig(raw);
+  return parseConfig(raw, loadBuiltInSites());
+}
+
+/** Site matchers shipped with the tool; updated with the repo, never by the user. */
+export function loadBuiltInSites(): SiteMatcher[] {
+  const url = new URL('../sites.json', import.meta.url);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(url, 'utf8'));
+  } catch (err) {
+    throw new ConfigError(`Cannot read built-in sites.json: ${(err as Error).message}`);
+  }
+  return parseSiteList(raw, 'sites.json');
 }
 
 export function saveConfig(path: string, config: Config): void {
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+  // Built-in matchers live in sites.json; only the user's own ones are written back.
+  const { sites: _effective, ...persisted } = config;
+  writeFileSync(path, `${JSON.stringify(persisted, null, 2)}\n`, 'utf8');
 }
 
-export function parseConfig(raw: unknown): Config {
+/** Custom matchers win over built-in ones with the same name. */
+export function mergeSites(builtIn: readonly SiteMatcher[], custom: readonly SiteMatcher[]): SiteMatcher[] {
+  const customNames = new Set(custom.map((s) => s.name));
+  return [...builtIn.filter((s) => !customNames.has(s.name)), ...custom];
+}
+
+function parseSiteList(raw: unknown, path: string): SiteMatcher[] {
+  if (!Array.isArray(raw)) throw new ConfigError(`${path} must be an array`);
+  const sites = raw.map((site, i) => parseSite(site, `${path}[${i}]`));
+  const names = new Set<string>();
+  for (const site of sites) {
+    if (names.has(site.name)) throw new ConfigError(`Duplicate site name "${site.name}" in ${path}`);
+    names.add(site.name);
+  }
+  return sites;
+}
+
+/**
+ * `builtInSites` are merged in so the result is ready to use. A legacy top-level
+ * "sites" key (old config format) is ignored: the built-in list replaces it.
+ */
+export function parseConfig(raw: unknown, builtInSites: readonly SiteMatcher[] = []): Config {
   if (!isObject(raw)) throw new ConfigError('Config must be a JSON object');
 
   const pollIntervalMs = raw.pollIntervalMs ?? 500;
   if (!isPositiveInt(pollIntervalMs)) throw new ConfigError('pollIntervalMs must be a positive integer');
 
-  if (!Array.isArray(raw.sites)) throw new ConfigError('sites must be an array');
-  const sites = raw.sites.map((site, i) => parseSite(site, `sites[${i}]`));
-
-  const names = new Set<string>();
-  for (const site of sites) {
-    if (names.has(site.name)) throw new ConfigError(`Duplicate site name "${site.name}"`);
-    names.add(site.name);
-  }
+  const customSites = parseSiteList(raw.customSites ?? [], 'customSites');
 
   const rawLayouts = raw.layouts ?? {};
   if (!isObject(rawLayouts)) throw new ConfigError('layouts must be an object');
@@ -82,7 +113,14 @@ export function parseConfig(raw: unknown): Config {
   const magnet = raw.magnet ?? true;
   if (typeof magnet !== 'boolean') throw new ConfigError('magnet must be true or false');
 
-  return { pollIntervalMs, magnet, sites, layouts, rng: parseRng(raw.rng) };
+  return {
+    pollIntervalMs,
+    magnet,
+    sites: mergeSites(builtInSites, customSites),
+    customSites,
+    layouts,
+    rng: parseRng(raw.rng),
+  };
 }
 
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];

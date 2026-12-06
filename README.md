@@ -40,15 +40,14 @@ While playing, press **Q** in that window to go back to the menu.
 
 ## Workflow
 
-1. **Identify your tables.** Open a couple of tables and run:
+1. **Check your tables are recognised.** Open a couple of tables and run:
 
    ```powershell
-   npm run tiler -- list
+   npm run tiler -- list --tables
    ```
 
-   It prints every visible window with its `exe`, `class`, size and title. Use that to add one
-   entry per poker client to `sites` in `config.json` (see below). Check with
-   `npm run tiler -- list --tables` that only real tables show up (no lobby, cashier or popups).
+   Only real tables should show up (no lobby, cashier or popups). Supported rooms are listed in
+   [Poker rooms](#poker-rooms); for another one, see there how to add it.
 
 2. **Create a layout.** Place your open tables exactly where you want them (any monitor, any
    size) and run:
@@ -113,17 +112,7 @@ Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
 {
   "pollIntervalMs": 500,            // how often "watch" looks for new tables
   "magnet": true,                   // dropped tables snap to the nearest slot (swap if taken)
-  "sites": [
-    {
-      "name": "pokerstars",         // any unique name, used by --site
-      "exe": "PokerStars.exe",      // process name, case-insensitive (required)
-      "classPattern": "^PokerStarsTableFrameClass$", // regex on window class (optional)
-      "titlePattern": "...",        // regex the title must match (optional)
-      "titleExcludePattern": "Lobby", // regex that rejects a window (optional)
-      "minWidth": 300,              // ignore smaller windows (optional)
-      "minHeight": 200
-    }
-  ],
+  "customSites": [],               // optional, see "Poker rooms" 
   "layouts": {
     "main": { "slots": [{ "x": 0, "y": 0, "width": 960, "height": 540 }] }
   },
@@ -144,27 +133,41 @@ Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
 }
 ```
 
-A window is a table when it matches **all** the rules that are set for a site.
 Coordinates are physical pixels in the virtual desktop, so secondary monitors left of or above
 the main one have negative `x`/`y`.
 
-### Clients to configure
+## Poker rooms
 
-Window class names and titles change between client versions, so the matchers must be taken
-from `list` on your own machine. The PokerStars entry in `config.example.json` is a starting
-point and also needs checking.
+The rules that recognise each room's table windows live in [`sites.json`](sites.json), which
+ships with the tool and updates with it (the launcher runs `git pull`). Verified so far:
 
-| Client     | What to look for in `list` |
-|------------|----------------------------|
-| PokerStars | `exe`, table `class`; exclude the lobby by title |
-| GGPoker    | `exe`; tables vs lobby usually differ by title or size |
-| Winamax    | same approach |
-| iPoker skins / Optibet | each skin has its own `exe`: one site entry per skin |
-| CoinPoker  | same approach |
-| ACR        | same approach |
+| Room       | exe              | Table window class    | Lobby excluded by        |
+|------------|------------------|-----------------------|--------------------------|
+| PokerStars | `PokerStars.exe` | `GLFW30`              | title contains "Lobby" (its class is `#32770` anyway) |
+| Winamax    | `Winamax.exe`    | `Chrome_WidgetWin_1`  | title is exactly "Winamax" |
 
-When the lobby and the tables share `exe` and `class`, use `titleExcludePattern` and/or
-`minWidth`/`minHeight` to keep only the tables.
+Window classes and titles can change between client versions. To add a room (GGPoker, iPoker
+skins/Optibet, CoinPoker, ACR...), open two or three of its tables plus its lobby and run
+`npm run tiler -- list` (or **V** in the launcher menu), then add an entry like this to
+`sites.json` (or to `customSites` in your `config.json` to keep it local):
+
+```jsonc
+{
+  "name": "pokerstars",           // unique; used by --site
+  "exe": "PokerStars.exe",        // process name, case-insensitive (required)
+  "classPattern": "^GLFW30$",     // regex on the window class (optional)
+  "titlePattern": "...",          // regex the title must match (optional)
+  "titleExcludePattern": "Lobby", // regex that rejects a window (optional)
+  "minWidth": 300,                // ignore smaller windows: popups, dialogs (optional)
+  "minHeight": 200
+}
+```
+
+A window is a table when it matches **all** the rules set for a site. An entry in
+`customSites` with the same `name` as a built-in one replaces it.
+
+Older configs had a top-level `"sites"` array; it is now ignored (the built-in list is used)
+and dropped the next time a layout is saved.
 
 ## Known limitations
 
