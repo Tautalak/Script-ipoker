@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, saveConfig, type Config, type Layout } from './config.ts';
 import { findTables, Magnet, matchSite, nearestSlot, SlotAssigner, sortByPosition, type Table } from './tables.ts';
@@ -16,6 +17,7 @@ Commands:
   watch <layout>    Keep running: every new table goes to the first free slot
                     (also shows the RNG on each table with --rng or "rng.enabled": true)
   rng               Keep running: only show the RNG on each table, no placing
+  menu              Interactive menu (used by the PokerTiler.cmd launcher)
 
 Options:
   --config <path>   Config file (default: config.json)
@@ -59,6 +61,8 @@ async function main(): Promise<void> {
       return watch(config, getLayout(config, requireName(layoutName)), values.site);
     case 'rng':
       return watch(config, undefined, values.site);
+    case 'menu':
+      return menu(configPath);
     default:
       throw new ConfigError(`Unknown command "${command}"\n\n${USAGE}`);
   }
@@ -107,7 +111,7 @@ function apply(layout: Layout, tables: Table[]): void {
  * Long-running loop. With a layout it places new tables into slots; with RNG
  * enabled (or no layout, i.e. the "rng" command) it draws a number on each table.
  */
-function watch(config: Config, layout: Layout | undefined, siteFilter: string | undefined): void {
+async function watch(config: Config, layout: Layout | undefined, siteFilter: string | undefined): Promise<void> {
   const assigner = layout ? new SlotAssigner(layout.slots.length) : undefined;
   const magnet = layout && config.magnet ? new Magnet() : undefined;
   const overlays = !layout || config.rng.enabled ? new RngOverlays(win32, config.rng) : undefined;
@@ -173,7 +177,7 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
     magnet && 'magnet',
     overlays && `RNG ${config.rng.min}-${config.rng.max} every ${config.rng.intervalSeconds}s`,
   ].filter(Boolean);
-  console.log(`Watching (${parts.join(', ')}). Ctrl+C to stop.`);
+  console.log(`Watching (${parts.join(', ')}). Press Q to stop.`);
 
   const runTick = safe('Tick', tick);
   runTick();
@@ -182,12 +186,96 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
     timers.push(setInterval(safe('Overlay', () => overlays.render(Date.now())), OVERLAY_FRAME_MS));
   }
 
-  process.on('SIGINT', () => {
-    timers.forEach(clearInterval);
-    overlays?.destroyAll();
-    console.log('\nStopped.');
-    process.exit(0);
+  await waitForStopKey();
+  timers.forEach(clearInterval);
+  overlays?.destroyAll();
+  console.log('Stopped.');
+}
+
+/**
+ * Resolves on Q or Ctrl+C. With a real console, stdin goes to raw mode so Ctrl+C
+ * arrives as a key (no "Terminate batch job?" prompt in the launcher).
+ */
+function waitForStopKey(): Promise<void> {
+  const stdin = process.stdin;
+  return new Promise((resolve) => {
+    const stop = (): void => {
+      process.off('SIGINT', stop);
+      if (stdin.isTTY) {
+        stdin.off('data', onKey);
+        stdin.setRawMode(false);
+        stdin.pause();
+      }
+      resolve();
+    };
+    const onKey = (data: Buffer): void => {
+      const key = data.toString();
+      if (key === 'q' || key === 'Q' || key === '\u0003') stop();
+    };
+    process.on('SIGINT', stop);
+    if (stdin.isTTY) {
+      stdin.setRawMode(true);
+      stdin.resume();
+      stdin.on('data', onKey);
+    }
   });
+}
+
+async function ask(question: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await rl.question(question)).trim();
+  } finally {
+    rl.close();
+  }
+}
+
+/** Interactive menu for the launcher. User-facing text is Spanish on purpose. */
+async function menu(configPath: string): Promise<void> {
+  for (;;) {
+    const config = loadConfig(configPath); // reloaded each time: "save" changes it
+    const layouts = Object.entries(config.layouts).filter(([, l]) => l.slots.length > 0);
+
+    console.clear();
+    console.log('=== Poker Tiler ===\n');
+    layouts.forEach(([name, l], i) => console.log(`  ${i + 1}) Jugar con "${name}" (${l.slots.length} mesas)`));
+    if (layouts.length === 0) console.log('  (todavía no tienes layouts: usa G para crear uno)');
+    console.log('  G) Guardar las mesas abiertas como layout');
+    console.log('  R) Solo RNG, sin colocar mesas');
+    console.log('  S) Salir\n');
+
+    const choice = (await ask('Elige una opción: ')).toLowerCase();
+    try {
+      const index = Number.parseInt(choice, 10) - 1;
+      const picked = layouts[index];
+      if (picked && String(index + 1) === choice) {
+        config.rng.enabled = true;
+        console.log(`\nJugando con "${picked[0]}". Abre tus mesas. Pulsa Q para volver al menú.\n`);
+        await watch(config, picked[1], undefined);
+      } else if (choice === 'r') {
+        console.log('\nRNG activo. Pulsa Q para volver al menú.\n');
+        await watch(config, undefined, undefined);
+      } else if (choice === 'g') {
+        await saveFromMenu(config, configPath);
+      } else if (choice === 's') {
+        return;
+      }
+    } catch (err) {
+      console.error(`\nError: ${err instanceof Error ? err.message : String(err)}`);
+      await ask('Pulsa Enter para volver al menú.');
+    }
+  }
+}
+
+async function saveFromMenu(config: Config, configPath: string): Promise<void> {
+  console.log('\nColoca en Winamax las mesas abiertas exactamente donde las quieres.');
+  const name = (await ask('Nombre del layout [main]: ')) || 'main';
+  if (config.layouts[name]) {
+    const ok = (await ask(`"${name}" ya existe. ¿Sobrescribir? (s/n): `)).toLowerCase();
+    if (ok !== 's') return;
+  }
+  save(config, configPath, name);
+  await ask('\nPulsa Enter para volver al menú.');
 }
 
 function place(table: Table, layout: Layout, slot: number): void {
@@ -229,7 +317,7 @@ function requireName(name: string | undefined): string {
   return name;
 }
 
-main().catch((err: unknown) => {
+main().then(() => process.exit(0), (err: unknown) => {
   console.error(err instanceof ConfigError ? err.message : err);
   process.exit(1);
 });

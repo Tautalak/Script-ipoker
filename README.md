@@ -21,6 +21,23 @@ npm install
 copy config.example.json config.json
 ```
 
+## Launcher (no typing)
+
+Run once, from the project folder:
+
+```powershell
+.\create-shortcut.cmd
+```
+
+It puts a **Poker Tiler** shortcut on the desktop. Double-clicking it:
+
+1. asks for administrator rights (needed when the poker client runs elevated),
+2. updates the tool (`git pull`) and its dependencies,
+3. opens a menu: play with one of your saved layouts (tiling + magnet + RNG), save the open
+   tables as a layout, or show only the RNG.
+
+While playing, press **Q** in that window to go back to the menu.
+
 ## Workflow
 
 1. **Identify your tables.** Open a couple of tables and run:
@@ -47,7 +64,7 @@ copy config.example.json config.json
 3. **Use it.**
 
    ```powershell
-   npm run tiler -- watch main            # keeps running; Ctrl+C to stop
+   npm run tiler -- watch main            # keeps running; Q or Ctrl+C to stop
    npm run tiler -- apply main            # one-shot: tidy the tables open right now
    npm run tiler -- watch main --site gg  # only one client
    ```
