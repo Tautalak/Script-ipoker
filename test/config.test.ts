@@ -15,7 +15,7 @@ describe('parseConfig', () => {
   it('applies defaults', () => {
     const config = parseConfig({ sites: [] });
     assert.equal(config.pollIntervalMs, 500);
-    assert.equal(config.magnetDistance, 80);
+    assert.equal(config.magnet, true);
     assert.deepEqual(config.layouts, {});
     assert.equal(config.rng.enabled, false);
     assert.equal(config.rng.intervalSeconds, 60);
@@ -41,7 +41,7 @@ describe('parseConfig', () => {
       { sites: [{ name: 'a', exe: 'a.exe' }, { name: 'a', exe: 'b.exe' }] },
       { sites: [], layouts: { l: { slots: [{ x: 0, y: 0, width: 0, height: 10 }] } } },
       { sites: [], pollIntervalMs: -1 },
-      { sites: [], magnetDistance: -5 },
+      { sites: [], magnet: 'yes' },
       { sites: [], rng: { corner: 'middle' } },
       { sites: [], rng: { min: 10, max: 5 } },
       { sites: [], rng: { opacity: 300 } },

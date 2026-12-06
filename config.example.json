@@ -1,6 +1,6 @@
 {
   "pollIntervalMs": 500,
-  "magnetDistance": 80,
+  "magnet": true,
   "sites": [
     {
       "name": "pokerstars",

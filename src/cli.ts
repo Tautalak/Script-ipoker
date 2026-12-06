@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, saveConfig, type Config, type Layout } from './config.ts';
-import { findTables, Magnet, matchSite, SlotAssigner, sortByPosition, type Table } from './tables.ts';
+import { findTables, Magnet, matchSite, nearestSlot, SlotAssigner, sortByPosition, type Table } from './tables.ts';
 import { OVERLAY_FRAME_MS, RngOverlays } from './overlay.ts';
 import type * as Win32 from './win32.ts';
 
@@ -109,7 +109,7 @@ function apply(layout: Layout, tables: Table[]): void {
  */
 function watch(config: Config, layout: Layout | undefined, siteFilter: string | undefined): void {
   const assigner = layout ? new SlotAssigner(layout.slots.length) : undefined;
-  const magnet = layout && config.magnetDistance > 0 ? new Magnet(config.magnetDistance) : undefined;
+  const magnet = layout && config.magnet ? new Magnet() : undefined;
   const overlays = !layout || config.rng.enabled ? new RngOverlays(win32, config.rng) : undefined;
   const warned = new Set<bigint>();
 
@@ -132,16 +132,23 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
     // While a button is held the user may be dragging or resizing: wait for the drop.
     if (magnet && !win32.isMouseButtonDown()) {
       const justPlaced = new Set(placed.map((p) => p.id));
-      const candidates = tables
-        .filter((t) => !justPlaced.has(t.id))
-        .map((t) => {
-          const slot = assigner.slotOf(t.id);
-          return { id: t.id, rect: t.rect, slot: slot === undefined ? undefined : layout.slots[slot] };
-        });
-      for (const { id, x, y } of magnet.check(candidates)) {
-        win32.moveWindowTo(id, x, y);
+      const settled = tables.filter((t) => !justPlaced.has(t.id));
+      for (const id of magnet.dropped(settled)) {
+        const table = byId.get(id);
+        if (!table || assigner.slotOf(id) === undefined) continue; // tables without a slot stay free
+        const target = nearestSlot(table.rect, layout.slots);
+        const displaced = assigner.moveTo(id, target);
+        snapTo(table, layout, target);
+        magnet.forget(id);
+        if (displaced !== undefined) {
+          const other = byId.get(displaced);
+          const otherSlot = assigner.slotOf(displaced);
+          if (other && otherSlot !== undefined) snapTo(other, layout, otherSlot);
+          magnet.forget(displaced);
+        }
       }
     }
+
     for (const id of unplaced) {
       if (warned.has(id)) continue;
       warned.add(id);
@@ -163,7 +170,7 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
 
   const parts = [
     layout && `${layout.slots.length} slots`,
-    magnet && `magnet ${config.magnetDistance}px`,
+    magnet && 'magnet',
     overlays && `RNG ${config.rng.min}-${config.rng.max} every ${config.rng.intervalSeconds}s`,
   ].filter(Boolean);
   console.log(`Watching (${parts.join(', ')}). Ctrl+C to stop.`);
@@ -188,6 +195,15 @@ function place(table: Table, layout: Layout, slot: number): void {
   if (!rect) return;
   const ok = win32.moveWindow(table.id, rect);
   console.log(`${ok ? 'Placed' : 'FAILED to place'} [${table.site}] "${table.title}" -> slot #${slot + 1}`);
+}
+
+/** Moves a table to a slot's position, keeping the table's current size. */
+function snapTo(table: Table, layout: Layout, slot: number): void {
+  const rect = layout.slots[slot];
+  if (!rect || (table.rect.x === rect.x && table.rect.y === rect.y)) return;
+  if (!win32.moveWindowTo(table.id, rect.x, rect.y)) {
+    console.log(`FAILED to snap [${table.site}] "${table.title}" -> slot #${slot + 1}`);
+  }
 }
 
 function getTables(config: Config, siteFilter?: string, opts = { includeMinimized: false }): Table[] {

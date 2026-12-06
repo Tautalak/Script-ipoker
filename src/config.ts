@@ -30,8 +30,8 @@ export interface Layout {
 
 export interface Config {
   pollIntervalMs: number;
-  /** A table dropped within this many px of its slot snaps back to it. 0 disables the magnet. */
-  magnetDistance: number;
+  /** A table the user moves snaps to the nearest slot (swapping if it's taken). */
+  magnet: boolean;
   sites: SiteMatcher[];
   layouts: Record<string, Layout>;
   rng: RngConfig;
@@ -79,12 +79,10 @@ export function parseConfig(raw: unknown): Config {
     layouts[name] = { slots: layout.slots.map((slot, i) => parseRect(slot, `layouts.${name}.slots[${i}]`)) };
   }
 
-  const magnetDistance = raw.magnetDistance ?? 80;
-  if (!Number.isInteger(magnetDistance) || (magnetDistance as number) < 0) {
-    throw new ConfigError('magnetDistance must be an integer >= 0');
-  }
+  const magnet = raw.magnet ?? true;
+  if (typeof magnet !== 'boolean') throw new ConfigError('magnet must be true or false');
 
-  return { pollIntervalMs, magnetDistance: magnetDistance as number, sites, layouts, rng: parseRng(raw.rng) };
+  return { pollIntervalMs, magnet, sites, layouts, rng: parseRng(raw.rng) };
 }
 
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];

@@ -71,6 +71,22 @@ export class SlotAssigner {
     return this.#assigned.get(id);
   }
 
+  /**
+   * Moves an assigned table to `slot`. If another table holds that slot, the two
+   * swap and the displaced table's id is returned.
+   */
+  moveTo(id: bigint, slot: number): bigint | undefined {
+    const from = this.#assigned.get(id);
+    if (from === undefined || from === slot || slot < 0 || slot >= this.#slotCount) return undefined;
+    let displaced: bigint | undefined;
+    for (const [otherId, otherSlot] of this.#assigned) {
+      if (otherSlot === slot) displaced = otherId;
+    }
+    this.#assigned.set(id, slot);
+    if (displaced !== undefined) this.#assigned.set(displaced, from);
+    return displaced;
+  }
+
   update(currentIds: readonly bigint[]): AssignResult {
     const current = new Set(currentIds);
     for (const id of this.#assigned.keys()) {
@@ -98,62 +114,55 @@ export class SlotAssigner {
   }
 }
 
-/**
- * Where a table should snap to after the user moved it, or undefined to leave it.
- * Only a pure move (same size as before) near its slot snaps, and only the
- * position is corrected: a resized table keeps its new size.
- */
-export function magnetPosition(
-  current: Rect,
-  previous: Rect,
-  slot: Rect,
-  distance: number,
-): { x: number; y: number } | undefined {
-  if (distance <= 0) return undefined;
-  if (current.width !== previous.width || current.height !== previous.height) return undefined; // resized
-  if (current.x === previous.x && current.y === previous.y) return undefined; // not moved
-  if (current.x === slot.x && current.y === slot.y) return undefined; // already there
-  if (Math.abs(current.x - slot.x) > distance || Math.abs(current.y - slot.y) > distance) return undefined; // moved away on purpose
-  return { x: slot.x, y: slot.y };
+/** Index of the slot whose centre is closest to the centre of `rect`. */
+export function nearestSlot(rect: Rect, slots: readonly Rect[]): number {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  let best = 0;
+  let bestDist = Infinity;
+  slots.forEach((slot, i) => {
+    const d = (slot.x + slot.width / 2 - cx) ** 2 + (slot.y + slot.height / 2 - cy) ** 2;
+    if (d < bestDist) {
+      best = i;
+      bestDist = d;
+    }
+  });
+  return best;
 }
 
 /**
- * Remembers the last rect of each table and reports the ones that must snap.
- * Call `check` only while no mouse button is held, so drags in progress are ignored.
+ * Detects tables the user just moved and dropped: same size as the last
+ * observation but a different position. Resizes (size changed) are ignored, so a
+ * resized table keeps its new size. Call `dropped` only while no mouse button is
+ * held, so drags in progress are ignored.
  */
 export class Magnet {
-  readonly #distance: number;
   readonly #previous = new Map<bigint, Rect>();
 
-  constructor(distance: number) {
-    this.#distance = distance;
-  }
-
-  check(tables: ReadonlyArray<{ id: bigint; rect: Rect; slot: Rect | undefined }>): Array<{ id: bigint; x: number; y: number }> {
-    const moves: Array<{ id: bigint; x: number; y: number }> = [];
+  dropped(tables: ReadonlyArray<{ id: bigint; rect: Rect }>): bigint[] {
+    const moved: bigint[] = [];
     const seen = new Set<bigint>();
 
-    for (const { id, rect, slot } of tables) {
+    for (const { id, rect } of tables) {
       seen.add(id);
-      const previous = this.#previous.get(id);
+      const prev = this.#previous.get(id);
       this.#previous.set(id, rect);
-      if (!previous || !slot) continue;
-
-      const target = magnetPosition(rect, previous, slot, this.#distance);
-      if (!target) continue;
-      moves.push({ id, ...target });
-      // Take a fresh baseline next time: if the client refuses the position we
-      // must not keep snapping in a loop.
-      this.#previous.delete(id);
+      if (!prev) continue;
+      const resized = rect.width !== prev.width || rect.height !== prev.height;
+      const movedNow = rect.x !== prev.x || rect.y !== prev.y;
+      if (!resized && movedNow) moved.push(id);
     }
 
     for (const id of this.#previous.keys()) {
       if (!seen.has(id)) this.#previous.delete(id);
     }
-    return moves;
+    return moved;
   }
 
-  /** Forget a table's rect, e.g. right after the tool moved it. */
+  /**
+   * Forget a table's rect after the tool moved it, so the move isn't mistaken for
+   * a user drop (and a client that refuses the position can't cause a snap loop).
+   */
   forget(id: bigint): void {
     this.#previous.delete(id);
   }

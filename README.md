@@ -54,10 +54,12 @@ copy config.example.json config.json
 
    `watch` behaviour:
    - A new table takes the lowest free slot.
-   - **Magnet:** if you move a table and drop it within `magnetDistance` px (default 80) of
-     its slot, it snaps back. Drop it further away and it stays where you put it. Resizing
-     never snaps: the table keeps its new size, and later snaps only correct its position.
-     Nothing happens while a mouse button is held, so it never fights a drag.
+   - **Magnet:** when you move a table and drop it, it snaps to the nearest slot of the
+     layout (by centre), however far you moved it. If that slot is taken, the two tables
+     swap. Resizing never snaps: the table keeps its new size and later snaps only change
+     its position. Nothing happens while a mouse button is held, so it never fights a drag.
+     Tables without a slot (more tables than slots) stay free. Set `"magnet": false` to
+     place tables freely.
    - Closing a table frees its slot for the next one.
    - With more tables than slots, the extra ones stay where they are until a slot frees up.
    - Minimized tables don't take a slot; they get one when restored.
@@ -93,7 +95,7 @@ Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
 ```jsonc
 {
   "pollIntervalMs": 500,            // how often "watch" looks for new tables
-  "magnetDistance": 80,             // px; a table dropped this close to its slot snaps back (0 = off)
+  "magnet": true,                   // dropped tables snap to the nearest slot (swap if taken)
   "sites": [
     {
       "name": "pokerstars",         // any unique name, used by --site

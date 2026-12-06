@@ -1,55 +1,74 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Magnet, magnetPosition } from '../src/tables.ts';
+import { Magnet, nearestSlot, SlotAssigner } from '../src/tables.ts';
 
-const slot = { x: 100, y: 100, width: 800, height: 600 };
 const at = (x: number, y: number, width = 800, height = 600) => ({ x, y, width, height });
+// 2x2 grid of 960x540 slots
+const slots = [at(0, 0, 960, 540), at(960, 0, 960, 540), at(0, 540, 960, 540), at(960, 540, 960, 540)];
 
-describe('magnetPosition', () => {
-  it('snaps a small move back to the slot position', () => {
-    assert.deepEqual(magnetPosition(at(130, 90), at(100, 100), slot, 80), { x: 100, y: 100 });
-  });
-
-  it('keeps the new size: a resized table snaps by position only on a later move', () => {
-    assert.deepEqual(magnetPosition(at(120, 110, 600, 450), at(100, 100, 600, 450), slot, 80), { x: 100, y: 100 });
-  });
-
-  it('ignores resizes, even from the left/top edge', () => {
-    assert.equal(magnetPosition(at(140, 100, 760, 600), at(100, 100), slot, 80), undefined);
-  });
-
-  it('leaves tables moved far away, unmoved ones and those already in place', () => {
-    assert.equal(magnetPosition(at(300, 100), at(100, 100), slot, 80), undefined);
-    assert.equal(magnetPosition(at(130, 90), at(130, 90), slot, 80), undefined);
-    assert.equal(magnetPosition(at(100, 100), at(130, 90), slot, 80), undefined);
-  });
-
-  it('is disabled with distance 0', () => {
-    assert.equal(magnetPosition(at(130, 90), at(100, 100), slot, 0), undefined);
+describe('nearestSlot', () => {
+  it('picks the slot whose centre is closest, however far the table was moved', () => {
+    assert.equal(nearestSlot(at(20, 10, 960, 540), slots), 0);
+    assert.equal(nearestSlot(at(900, 500, 960, 540), slots), 3);
+    assert.equal(nearestSlot(at(1500, -200, 600, 400), slots), 1);
+    assert.equal(nearestSlot(at(5000, 5000), slots), 3);
   });
 });
 
 describe('Magnet', () => {
-  it('needs a baseline before snapping, then snaps once and re-baselines', () => {
-    const m = new Magnet(80);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(100, 100), slot }]), []);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(130, 90), slot }]), [{ id: 1n, x: 100, y: 100 }]);
-    // Client refused the move and the table is still off-slot: no snap loop.
-    assert.deepEqual(m.check([{ id: 1n, rect: at(130, 90), slot }]), []);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(130, 90), slot }]), []);
+  it('reports a drop when position changed and size did not', () => {
+    const m = new Magnet();
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(0, 0) }]), []);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(700, 300) }]), [1n]);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(700, 300) }]), []);
   });
 
-  it('does not snap after a resize from the left edge settles', () => {
-    const m = new Magnet(80);
-    m.check([{ id: 1n, rect: at(100, 100), slot }]);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(140, 100, 760, 600), slot }]), []);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(140, 100, 760, 600), slot }]), []);
+  it('ignores resizes, including from the left/top edge', () => {
+    const m = new Magnet();
+    m.dropped([{ id: 1n, rect: at(0, 0) }]);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(40, 0, 760, 600) }]), []);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(40, 0, 760, 600) }]), []);
+  });
+
+  it('does not report moves made by the tool after forget()', () => {
+    const m = new Magnet();
+    m.dropped([{ id: 1n, rect: at(0, 0) }]);
+    m.forget(1n);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(960, 0) }]), []);
   });
 
   it('forgets closed tables', () => {
-    const m = new Magnet(80);
-    m.check([{ id: 1n, rect: at(100, 100), slot }]);
-    m.check([]);
-    assert.deepEqual(m.check([{ id: 1n, rect: at(130, 90), slot }]), []);
+    const m = new Magnet();
+    m.dropped([{ id: 1n, rect: at(0, 0) }]);
+    m.dropped([]);
+    assert.deepEqual(m.dropped([{ id: 1n, rect: at(500, 0) }]), []);
+  });
+});
+
+describe('SlotAssigner.moveTo', () => {
+  it('moves into a free slot', () => {
+    const a = new SlotAssigner(3);
+    a.update([10n]);
+    assert.equal(a.moveTo(10n, 2), undefined);
+    assert.equal(a.slotOf(10n), 2);
+    // slot 0 is free again for the next table
+    assert.deepEqual(a.update([10n, 20n]).placed, [{ id: 20n, slot: 0 }]);
+  });
+
+  it('swaps with the table holding the target slot', () => {
+    const a = new SlotAssigner(2);
+    a.update([10n, 20n]);
+    assert.equal(a.moveTo(10n, 1), 20n);
+    assert.equal(a.slotOf(10n), 1);
+    assert.equal(a.slotOf(20n), 0);
+  });
+
+  it('is a no-op for the same slot, unknown tables and out-of-range slots', () => {
+    const a = new SlotAssigner(2);
+    a.update([10n]);
+    assert.equal(a.moveTo(10n, 0), undefined);
+    assert.equal(a.moveTo(99n, 1), undefined);
+    assert.equal(a.moveTo(10n, 5), undefined);
+    assert.equal(a.slotOf(10n), 0);
   });
 });
