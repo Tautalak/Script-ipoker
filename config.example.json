@@ -59,6 +59,7 @@
     "width": 48,
     "height": 30,
     "fontSize": 20,
-    "opacity": 230
+    "opacity": 230,
+    "clickToReroll": true
   }
 }

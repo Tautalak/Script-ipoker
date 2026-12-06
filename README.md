@@ -73,8 +73,10 @@ npm run tiler -- rng                # RNG only, no placing
 
 Or set `"rng": { "enabled": true }` in `config.json` so `watch` always shows it.
 
-The box follows the table when you move it, hides while the table is minimized, ignores
-clicks (they go through to the table) and never takes focus. It is a topmost window, so if
+Click the box to roll a new number for that table right away (it then lasts until the next
+clock change). The box follows the table when you move it, hides while the table is
+minimized and never takes focus from the table. With `"clickToReroll": false` it ignores
+clicks and they go through to the table. It is a topmost window, so if
 another app covers the table, the box is still drawn on top.
 
 Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
@@ -113,7 +115,8 @@ Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
     "width": 48,
     "height": 30,
     "fontSize": 20,
-    "opacity": 230                  // 0-255
+    "opacity": 230,                 // 0-255
+    "clickToReroll": true           // click the box for a new number
   }
 }
 ```

@@ -18,6 +18,8 @@ export interface RngConfig {
   fontSize: number;
   /** 0 (invisible) - 255 (opaque). */
   opacity: number;
+  /** Clicking the box rolls a new number; when false, clicks go through to the table. */
+  clickToReroll: boolean;
 }
 
 export const RNG_DEFAULTS: RngConfig = {
@@ -32,6 +34,7 @@ export const RNG_DEFAULTS: RngConfig = {
   height: 30,
   fontSize: 20,
   opacity: 230,
+  clickToReroll: true,
 };
 
 /** Where the overlay goes for a table. */
@@ -68,6 +71,12 @@ export class RngBoard {
     const value = this.#random(this.#cfg.min, this.#cfg.max);
     this.#values.set(id, { period, value });
     return value;
+  }
+
+  /** Rolls a new number for `id` now; it lasts until the current period ends. */
+  reroll(id: bigint, nowMs: number): number {
+    this.#values.delete(id);
+    return this.valueFor(id, nowMs);
   }
 
   forget(id: bigint): void {

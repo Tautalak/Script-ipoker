@@ -209,6 +209,7 @@ const FillRect = user32.func('int __stdcall FillRect(intptr_t hDC, const RECT *l
 const DrawTextW = user32.func(
   'int __stdcall DrawTextW(intptr_t hdc, str16 lpchText, int cchText, RECT *lprc, uint32_t format)',
 );
+const LoadCursorW = user32.func('intptr_t __stdcall LoadCursorW(intptr_t hInstance, intptr_t lpCursorName)');
 const SetLayeredWindowAttributes = user32.func(
   'int __stdcall SetLayeredWindowAttributes(intptr_t hwnd, uint32_t crKey, uint8_t bAlpha, uint32_t dwFlags)',
 );
@@ -222,6 +223,10 @@ const SetBkMode = gdi32.func('int __stdcall SetBkMode(intptr_t hdc, int mode)');
 
 const WM_PAINT = 0x000f;
 const WM_ERASEBKGND = 0x0014;
+const WM_MOUSEACTIVATE = 0x0021;
+const WM_LBUTTONDOWN = 0x0201;
+const MA_NOACTIVATE = 3;
+const IDC_HAND = 32649;
 const PM_REMOVE = 0x0001;
 const WS_POPUP = 0x80000000;
 const WS_EX_TOPMOST = 0x00000008;
@@ -250,7 +255,8 @@ interface OverlayEntry {
 }
 
 const overlays = new Map<bigint, OverlayEntry>();
-let overlayStyle: { opacity: number } | undefined;
+let overlayStyle: { opacity: number; clickable: boolean } | undefined;
+let onOverlayClick: ((overlayId: bigint) => void) | undefined;
 let font = 0;
 let bgBrush = 0;
 let hInstance = 0;
@@ -280,6 +286,11 @@ const wndProcPtr = koffi.register(
         return 0;
       }
       if (msg === WM_ERASEBKGND) return 1; // WM_PAINT fills the background; avoids flicker
+      if (msg === WM_MOUSEACTIVATE) return MA_NOACTIVATE; // clicking must not steal focus from the table
+      if (msg === WM_LBUTTONDOWN) {
+        onOverlayClick?.(BigInt(hwnd));
+        return 0;
+      }
     } catch (err) {
       console.error(`Overlay paint failed: ${(err as Error).message}`);
     }
@@ -288,7 +299,14 @@ const wndProcPtr = koffi.register(
   koffi.pointer(WndProc),
 );
 
-export function initOverlays(style: { fontSize: number; opacity: number }): void {
+/**
+ * `clickable`: overlays receive left clicks (reported to `onClick`) instead of
+ * letting them through to the window below.
+ */
+export function initOverlays(
+  style: { fontSize: number; opacity: number; clickable: boolean },
+  onClick?: (overlayId: bigint) => void,
+): void {
   if (overlayStyle) return;
   hInstance = GetModuleHandleW(null);
   const atom = RegisterClassExW({
@@ -299,7 +317,7 @@ export function initOverlays(style: { fontSize: number; opacity: number }): void
     cbWndExtra: 0,
     hInstance,
     hIcon: 0,
-    hCursor: 0,
+    hCursor: style.clickable ? LoadCursorW(0, IDC_HAND) : 0,
     hbrBackground: 0,
     lpszMenuName: null,
     lpszClassName: OVERLAY_CLASS,
@@ -308,13 +326,15 @@ export function initOverlays(style: { fontSize: number; opacity: number }): void
   if (!atom) throw new Error('RegisterClassExW failed for the overlay window class');
   font = CreateFontW(-style.fontSize, 0, 0, 0, FW_BOLD, 0, 0, 0, 1, 0, 0, CLEARTYPE_QUALITY, 0, 'Segoe UI');
   bgBrush = CreateSolidBrush(BG_COLOR);
-  overlayStyle = { opacity: style.opacity };
+  overlayStyle = { opacity: style.opacity, clickable: style.clickable };
+  onOverlayClick = onClick;
 }
 
 export function createOverlay(): bigint {
   if (!overlayStyle) throw new Error('initOverlays() must be called first');
   const hwnd = CreateWindowExW(
-    WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
+    WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE |
+      (overlayStyle.clickable ? 0 : WS_EX_TRANSPARENT),
     OVERLAY_CLASS,
     'RNG',
     WS_POPUP,

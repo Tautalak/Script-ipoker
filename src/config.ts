@@ -87,7 +87,9 @@ function parseRng(raw: unknown): RngConfig {
   if (!isObject(raw)) throw new ConfigError('rng must be an object');
   const cfg = { ...RNG_DEFAULTS, ...raw } as Record<string, unknown>;
 
-  if (typeof cfg.enabled !== 'boolean') throw new ConfigError('rng.enabled must be true or false');
+  for (const key of ['enabled', 'clickToReroll'] as const) {
+    if (typeof cfg[key] !== 'boolean') throw new ConfigError(`rng.${key} must be true or false`);
+  }
   if (!CORNERS.includes(cfg.corner as Corner)) throw new ConfigError(`rng.corner must be one of: ${CORNERS.join(', ')}`);
   for (const key of ['intervalSeconds', 'width', 'height', 'fontSize'] as const) {
     if (!isPositiveInt(cfg[key])) throw new ConfigError(`rng.${key} must be a positive integer`);
@@ -99,7 +101,7 @@ function parseRng(raw: unknown): RngConfig {
   if ((cfg.opacity as number) < 0 || (cfg.opacity as number) > 255) throw new ConfigError('rng.opacity must be 0-255');
 
   return {
-    enabled: cfg.enabled,
+    enabled: cfg.enabled as boolean,
     intervalSeconds: cfg.intervalSeconds as number,
     min: cfg.min as number,
     max: cfg.max as number,
@@ -110,6 +112,7 @@ function parseRng(raw: unknown): RngConfig {
     height: cfg.height as number,
     fontSize: cfg.fontSize as number,
     opacity: cfg.opacity as number,
+    clickToReroll: cfg.clickToReroll as boolean,
   };
 }
 

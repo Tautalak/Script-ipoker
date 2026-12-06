@@ -16,7 +16,7 @@ export class RngOverlays {
     this.#win32 = win32;
     this.#cfg = cfg;
     this.#board = new RngBoard(cfg);
-    win32.initOverlays(cfg);
+    win32.initOverlays({ ...cfg, clickable: cfg.clickToReroll }, (overlayId) => this.#reroll(overlayId));
   }
 
   /** Creates overlays for new tables and removes the ones of closed tables. */
@@ -50,6 +50,14 @@ export class RngOverlays {
 
   destroyAll(): void {
     for (const [tableId, overlayId] of this.#overlays) this.#remove(tableId, overlayId);
+  }
+
+  #reroll(overlayId: bigint): void {
+    for (const [tableId, id] of this.#overlays) {
+      if (id !== overlayId) continue;
+      this.#board.reroll(tableId, Date.now());
+      return; // the next frame (≤ OVERLAY_FRAME_MS) paints the new value
+    }
   }
 
   #remove(tableId: bigint, overlayId: bigint): void {

@@ -37,6 +37,14 @@ describe('RngBoard', () => {
     assert.equal(board.valueFor(1n, 10), 1);
   });
 
+  it('reroll replaces the value for the rest of the period', () => {
+    const board = new RngBoard(cfg, sequence(5, 9, 3));
+    assert.equal(board.valueFor(1n, 0), 5);
+    assert.equal(board.reroll(1n, 1_000), 9);
+    assert.equal(board.valueFor(1n, 30_000), 9);
+    assert.equal(board.valueFor(1n, 60_000), 3);
+  });
+
   it('rolls again for a table that was forgotten', () => {
     const board = new RngBoard(cfg, sequence(5, 9));
     board.valueFor(1n, 0);
