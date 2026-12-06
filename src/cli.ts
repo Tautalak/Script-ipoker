@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, saveConfig, type Config, type Layout } from './config.ts';
-import { findTables, matchSite, SlotAssigner, sortByPosition, type Table } from './tables.ts';
+import { findTables, Magnet, matchSite, SlotAssigner, sortByPosition, type Table } from './tables.ts';
 import { OVERLAY_FRAME_MS, RngOverlays } from './overlay.ts';
 import type * as Win32 from './win32.ts';
 
@@ -109,6 +109,7 @@ function apply(layout: Layout, tables: Table[]): void {
  */
 function watch(config: Config, layout: Layout | undefined, siteFilter: string | undefined): void {
   const assigner = layout ? new SlotAssigner(layout.slots.length) : undefined;
+  const magnet = layout && config.magnetDistance > 0 ? new Magnet(config.magnetDistance) : undefined;
   const overlays = !layout || config.rng.enabled ? new RngOverlays(win32, config.rng) : undefined;
   const warned = new Set<bigint>();
 
@@ -125,6 +126,21 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
     for (const { id, slot } of placed) {
       const table = byId.get(id);
       if (table) place(table, layout, slot);
+      magnet?.forget(id);
+    }
+
+    // While a button is held the user may be dragging or resizing: wait for the drop.
+    if (magnet && !win32.isMouseButtonDown()) {
+      const justPlaced = new Set(placed.map((p) => p.id));
+      const candidates = tables
+        .filter((t) => !justPlaced.has(t.id))
+        .map((t) => {
+          const slot = assigner.slotOf(t.id);
+          return { id: t.id, rect: t.rect, slot: slot === undefined ? undefined : layout.slots[slot] };
+        });
+      for (const { id, x, y } of magnet.check(candidates)) {
+        win32.moveWindowTo(id, x, y);
+      }
     }
     for (const id of unplaced) {
       if (warned.has(id)) continue;
@@ -147,6 +163,7 @@ function watch(config: Config, layout: Layout | undefined, siteFilter: string | 
 
   const parts = [
     layout && `${layout.slots.length} slots`,
+    magnet && `magnet ${config.magnetDistance}px`,
     overlays && `RNG ${config.rng.min}-${config.rng.max} every ${config.rng.intervalSeconds}s`,
   ].filter(Boolean);
   console.log(`Watching (${parts.join(', ')}). Ctrl+C to stop.`);

@@ -53,8 +53,11 @@ copy config.example.json config.json
    ```
 
    `watch` behaviour:
-   - A new table takes the lowest free slot and is moved once. If you then move it yourself,
-     it is left alone.
+   - A new table takes the lowest free slot.
+   - **Magnet:** if you move a table and drop it within `magnetDistance` px (default 80) of
+     its slot, it snaps back. Drop it further away and it stays where you put it. Resizing
+     never snaps: the table keeps its new size, and later snaps only correct its position.
+     Nothing happens while a mouse button is held, so it never fights a drag.
    - Closing a table frees its slot for the next one.
    - With more tables than slots, the extra ones stay where they are until a slot frees up.
    - Minimized tables don't take a slot; they get one when restored.
@@ -90,6 +93,7 @@ Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
 ```jsonc
 {
   "pollIntervalMs": 500,            // how often "watch" looks for new tables
+  "magnetDistance": 80,             // px; a table dropped this close to its slot snaps back (0 = off)
   "sites": [
     {
       "name": "pokerstars",         // any unique name, used by --site
@@ -157,7 +161,7 @@ When the lobby and the tables share `exe` and `class`, use `titleExcludePattern`
 
 ```powershell
 npm run typecheck
-npm test   # pure logic (matching, ordering, slots, RNG, config validation); runs on any OS
+npm test   # pure logic (matching, ordering, slots, magnet, RNG, config validation); runs on any OS
 ```
 
 `src/win32.ts` holds the Win32 calls (window listing/moving and the overlay windows) (via [koffi](https://koffi.dev)); everything else is

@@ -116,6 +116,21 @@ export function listWindows(): WindowInfo[] {
   return windows;
 }
 
+const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int vKey)');
+const SWP_NOSIZE = 0x0001;
+const VK_LBUTTON = 0x01;
+const VK_RBUTTON = 0x02;
+
+/** True while a mouse button is held, e.g. during a drag or resize of any window. */
+export function isMouseButtonDown(): boolean {
+  return (GetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0 || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) !== 0;
+}
+
+/** Moves a window keeping its current size. */
+export function moveWindowTo(id: bigint, x: number, y: number): boolean {
+  return SetWindowPos(id, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) !== 0;
+}
+
 export function moveWindow(id: bigint, rect: Rect): boolean {
   return SetWindowPos(id, 0, rect.x, rect.y, rect.width, rect.height, SWP_NOZORDER | SWP_NOACTIVATE) !== 0;
 }
