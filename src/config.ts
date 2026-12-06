@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { RNG_DEFAULTS, type Corner, type RngConfig } from './rng.ts';
 
 export interface Rect {
   x: number;
@@ -31,6 +32,7 @@ export interface Config {
   pollIntervalMs: number;
   sites: SiteMatcher[];
   layouts: Record<string, Layout>;
+  rng: RngConfig;
 }
 
 export class ConfigError extends Error {}
@@ -75,7 +77,40 @@ export function parseConfig(raw: unknown): Config {
     layouts[name] = { slots: layout.slots.map((slot, i) => parseRect(slot, `layouts.${name}.slots[${i}]`)) };
   }
 
-  return { pollIntervalMs, sites, layouts };
+  return { pollIntervalMs, sites, layouts, rng: parseRng(raw.rng) };
+}
+
+const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+
+function parseRng(raw: unknown): RngConfig {
+  if (raw === undefined) return { ...RNG_DEFAULTS };
+  if (!isObject(raw)) throw new ConfigError('rng must be an object');
+  const cfg = { ...RNG_DEFAULTS, ...raw } as Record<string, unknown>;
+
+  if (typeof cfg.enabled !== 'boolean') throw new ConfigError('rng.enabled must be true or false');
+  if (!CORNERS.includes(cfg.corner as Corner)) throw new ConfigError(`rng.corner must be one of: ${CORNERS.join(', ')}`);
+  for (const key of ['intervalSeconds', 'width', 'height', 'fontSize'] as const) {
+    if (!isPositiveInt(cfg[key])) throw new ConfigError(`rng.${key} must be a positive integer`);
+  }
+  for (const key of ['min', 'max', 'offsetX', 'offsetY', 'opacity'] as const) {
+    if (!Number.isInteger(cfg[key])) throw new ConfigError(`rng.${key} must be an integer`);
+  }
+  if ((cfg.min as number) >= (cfg.max as number)) throw new ConfigError('rng.min must be lower than rng.max');
+  if ((cfg.opacity as number) < 0 || (cfg.opacity as number) > 255) throw new ConfigError('rng.opacity must be 0-255');
+
+  return {
+    enabled: cfg.enabled,
+    intervalSeconds: cfg.intervalSeconds as number,
+    min: cfg.min as number,
+    max: cfg.max as number,
+    corner: cfg.corner as Corner,
+    offsetX: cfg.offsetX as number,
+    offsetY: cfg.offsetY as number,
+    width: cfg.width as number,
+    height: cfg.height as number,
+    fontSize: cfg.fontSize as number,
+    opacity: cfg.opacity as number,
+  };
 }
 
 function parseSite(raw: unknown, path: string): SiteMatcher {

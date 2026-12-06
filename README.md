@@ -59,6 +59,30 @@ copy config.example.json config.json
    - With more tables than slots, the extra ones stay where they are until a slot frees up.
    - Minimized tables don't take a slot; they get one when restored.
 
+## RNG overlay
+
+Optionally, a small box with a random number is drawn on each table. Every table has its
+own independent number, and all of them roll at the same time every `intervalSeconds`
+(aligned to the clock, so with 60 they change at second :00 of each minute). A table opened
+mid-period gets its number straight away.
+
+```powershell
+npm run tiler -- watch main --rng   # place tables + RNG
+npm run tiler -- rng                # RNG only, no placing
+```
+
+Or set `"rng": { "enabled": true }` in `config.json` so `watch` always shows it.
+
+The box follows the table when you move it, hides while the table is minimized, ignores
+clicks (they go through to the table) and never takes focus. It is a topmost window, so if
+another app covers the table, the box is still drawn on top.
+
+Numbers come from `crypto.randomInt` (uniform, inclusive `min`..`max`).
+
+> A number that lasts a whole minute is shared by every decision you make on that table in
+> that minute, so those decisions are not independent. For mixed strategies a shorter
+> interval (a few seconds) is usually a better fit.
+
 ## Config reference
 
 ```jsonc
@@ -77,6 +101,19 @@ copy config.example.json config.json
   ],
   "layouts": {
     "main": { "slots": [{ "x": 0, "y": 0, "width": 960, "height": 540 }] }
+  },
+  "rng": {                          // whole block optional; missing keys use these defaults
+    "enabled": false,               // show the RNG in "watch" without --rng
+    "intervalSeconds": 60,
+    "min": 0,
+    "max": 99,                      // inclusive
+    "corner": "top-right",          // top-left | top-right | bottom-left | bottom-right
+    "offsetX": 12,                  // px from that corner of the table
+    "offsetY": 40,
+    "width": 48,
+    "height": 30,
+    "fontSize": 20,
+    "opacity": 230                  // 0-255
   }
 }
 ```
@@ -111,14 +148,14 @@ When the lobby and the tables share `exe` and `class`, use `titleExcludePattern`
 - **Fixed aspect ratio:** some clients keep the table aspect ratio and adjust the size you ask
   for. Saving the layout from real tables (step 2) avoids most mismatches.
 - **Site rules:** each room has its own list of permitted third-party software. Check it before
-  using this tool on a room; some rooms are strict.
+  using this tool on a room (including whether overlays on tables are allowed); some rooms are strict.
 
 ## Development
 
 ```powershell
 npm run typecheck
-npm test   # pure logic (matching, ordering, slot assignment, config validation); runs on any OS
+npm test   # pure logic (matching, ordering, slots, RNG, config validation); runs on any OS
 ```
 
-`src/win32.ts` holds the Win32 calls (via [koffi](https://koffi.dev)); everything else is
+`src/win32.ts` holds the Win32 calls (window listing/moving and the overlay windows) (via [koffi](https://koffi.dev)); everything else is
 platform-independent.

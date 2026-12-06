@@ -9,12 +9,21 @@ describe('parseConfig', () => {
     const config = parseConfig(raw);
     assert.equal(config.sites[0]?.name, 'pokerstars');
     assert.equal(config.layouts.grid4?.slots.length, 4);
+    assert.equal(config.rng.enabled, true);
   });
 
   it('applies defaults', () => {
     const config = parseConfig({ sites: [] });
     assert.equal(config.pollIntervalMs, 500);
     assert.deepEqual(config.layouts, {});
+    assert.equal(config.rng.enabled, false);
+    assert.equal(config.rng.intervalSeconds, 60);
+  });
+
+  it('merges a partial rng block with defaults', () => {
+    const config = parseConfig({ sites: [], rng: { enabled: true, intervalSeconds: 15 } });
+    assert.equal(config.rng.intervalSeconds, 15);
+    assert.equal(config.rng.max, 99);
   });
 
   it('allows negative coordinates (secondary monitors)', () => {
@@ -31,6 +40,10 @@ describe('parseConfig', () => {
       { sites: [{ name: 'a', exe: 'a.exe' }, { name: 'a', exe: 'b.exe' }] },
       { sites: [], layouts: { l: { slots: [{ x: 0, y: 0, width: 0, height: 10 }] } } },
       { sites: [], pollIntervalMs: -1 },
+      { sites: [], rng: { corner: 'middle' } },
+      { sites: [], rng: { min: 10, max: 5 } },
+      { sites: [], rng: { opacity: 300 } },
+      { sites: [], rng: { enabled: 'yes' } },
     ];
     for (const raw of cases) assert.throws(() => parseConfig(raw), ConfigError, JSON.stringify(raw));
   });

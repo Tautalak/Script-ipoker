@@ -21,11 +21,44 @@
   "layouts": {
     "grid4": {
       "slots": [
-        { "x": 0, "y": 0, "width": 960, "height": 540 },
-        { "x": 960, "y": 0, "width": 960, "height": 540 },
-        { "x": 0, "y": 540, "width": 960, "height": 540 },
-        { "x": 960, "y": 540, "width": 960, "height": 540 }
+        {
+          "x": 0,
+          "y": 0,
+          "width": 960,
+          "height": 540
+        },
+        {
+          "x": 960,
+          "y": 0,
+          "width": 960,
+          "height": 540
+        },
+        {
+          "x": 0,
+          "y": 540,
+          "width": 960,
+          "height": 540
+        },
+        {
+          "x": 960,
+          "y": 540,
+          "width": 960,
+          "height": 540
+        }
       ]
     }
+  },
+  "rng": {
+    "enabled": true,
+    "intervalSeconds": 60,
+    "min": 0,
+    "max": 99,
+    "corner": "top-right",
+    "offsetX": 12,
+    "offsetY": 40,
+    "width": 48,
+    "height": 30,
+    "fontSize": 20,
+    "opacity": 230
   }
 }

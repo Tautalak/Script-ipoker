@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, saveConfig, type Config, type Layout } from './config.ts';
 import { findTables, matchSite, SlotAssigner, sortByPosition, type Table } from './tables.ts';
+import { OVERLAY_FRAME_MS, RngOverlays } from './overlay.ts';
 import type * as Win32 from './win32.ts';
 
 // Loaded lazily so --help and config errors work without user32.dll.
@@ -13,11 +14,14 @@ Commands:
   save <layout>     Store the current position of every open table as <layout>
   apply <layout>    Move the open tables into the slots of <layout> once
   watch <layout>    Keep running: every new table goes to the first free slot
+                    (also shows the RNG on each table with --rng or "rng.enabled": true)
+  rng               Keep running: only show the RNG on each table, no placing
 
 Options:
   --config <path>   Config file (default: config.json)
   --tables          With "list": show only windows that match a site
-  --site <name>     With "apply"/"watch": only handle tables of this site`;
+  --rng             With "watch": show the RNG even if disabled in the config
+  --site <name>     With "apply"/"watch"/"rng": only handle tables of this site`;
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -26,6 +30,7 @@ async function main(): Promise<void> {
       config: { type: 'string', default: 'config.json' },
       tables: { type: 'boolean', default: false },
       site: { type: 'string' },
+      rng: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -50,7 +55,10 @@ async function main(): Promise<void> {
     case 'apply':
       return apply(getLayout(config, requireName(layoutName)), getTables(config, values.site));
     case 'watch':
+      if (values.rng) config.rng.enabled = true;
       return watch(config, getLayout(config, requireName(layoutName)), values.site);
+    case 'rng':
+      return watch(config, undefined, values.site);
     default:
       throw new ConfigError(`Unknown command "${command}"\n\n${USAGE}`);
   }
@@ -95,12 +103,22 @@ function apply(layout: Layout, tables: Table[]): void {
   if (extra > 0) console.warn(`${extra} table(s) left in place: the layout only has ${layout.slots.length} slot(s).`);
 }
 
-function watch(config: Config, layout: Layout, siteFilter: string | undefined): void {
-  const assigner = new SlotAssigner(layout.slots.length);
+/**
+ * Long-running loop. With a layout it places new tables into slots; with RNG
+ * enabled (or no layout, i.e. the "rng" command) it draws a number on each table.
+ */
+function watch(config: Config, layout: Layout | undefined, siteFilter: string | undefined): void {
+  const assigner = layout ? new SlotAssigner(layout.slots.length) : undefined;
+  const overlays = !layout || config.rng.enabled ? new RngOverlays(win32, config.rng) : undefined;
   const warned = new Set<bigint>();
 
   const tick = (): void => {
-    const tables = sortByPosition(getTables(config, siteFilter));
+    const all = getTables(config, siteFilter, { includeMinimized: true });
+    overlays?.sync(all.map((t) => t.id));
+    if (!assigner || !layout) return;
+
+    // Minimized tables don't take a slot; they get one when restored.
+    const tables = sortByPosition(all.filter((t) => !t.minimized));
     const byId = new Map(tables.map((t) => [t.id, t]));
     const { placed, unplaced } = assigner.update(tables.map((t) => t.id));
 
@@ -118,20 +136,31 @@ function watch(config: Config, layout: Layout, siteFilter: string | undefined): 
     }
   };
 
-  const run = (): void => {
+  // A window can close mid-call; log and keep running.
+  const safe = (label: string, fn: () => void) => (): void => {
     try {
-      tick();
+      fn();
     } catch (err) {
-      // A window can close mid-tick; log and keep watching.
-      console.error(`Tick failed: ${(err as Error).message}`);
+      console.error(`${label} failed: ${(err as Error).message}`);
     }
   };
 
-  console.log(`Watching (${layout.slots.length} slots, every ${config.pollIntervalMs} ms). Ctrl+C to stop.`);
-  run();
-  const timer = setInterval(run, config.pollIntervalMs);
+  const parts = [
+    layout && `${layout.slots.length} slots`,
+    overlays && `RNG ${config.rng.min}-${config.rng.max} every ${config.rng.intervalSeconds}s`,
+  ].filter(Boolean);
+  console.log(`Watching (${parts.join(', ')}). Ctrl+C to stop.`);
+
+  const runTick = safe('Tick', tick);
+  runTick();
+  const timers = [setInterval(runTick, config.pollIntervalMs)];
+  if (overlays) {
+    timers.push(setInterval(safe('Overlay', () => overlays.render(Date.now())), OVERLAY_FRAME_MS));
+  }
+
   process.on('SIGINT', () => {
-    clearInterval(timer);
+    timers.forEach(clearInterval);
+    overlays?.destroyAll();
     console.log('\nStopped.');
     process.exit(0);
   });
@@ -144,13 +173,13 @@ function place(table: Table, layout: Layout, slot: number): void {
   console.log(`${ok ? 'Placed' : 'FAILED to place'} [${table.site}] "${table.title}" -> slot #${slot + 1}`);
 }
 
-function getTables(config: Config, siteFilter?: string): Table[] {
+function getTables(config: Config, siteFilter?: string, opts = { includeMinimized: false }): Table[] {
   if (siteFilter && !config.sites.some((s) => s.name === siteFilter)) {
     throw new ConfigError(`Unknown site "${siteFilter}"`);
   }
   const sites = siteFilter ? config.sites.filter((s) => s.name === siteFilter) : config.sites;
-  // Minimized tables don't take a slot; they get one when restored.
-  return findTables(win32.listWindows().filter((w) => !w.minimized), sites);
+  const windows = win32.listWindows();
+  return findTables(opts.includeMinimized ? windows : windows.filter((w) => !w.minimized), sites);
 }
 
 function getLayout(config: Config, name: string): Layout {
