@@ -344,6 +344,19 @@ function place(table: Table, layout: Layout, slot: number): void {
   if (!rect) return;
   const ok = win32.moveWindow(table.id, rect);
   console.log(`${ok ? 'Placed' : 'FAILED to place'} [${table.site}] "${table.title}" -> slot #${slot + 1}`);
+  if (!ok) hintElevation();
+}
+
+let elevationHinted = false;
+
+/** Most move failures come from a poker client running as administrator (UIPI). */
+function hintElevation(): void {
+  if (elevationHinted) return;
+  elevationHinted = true;
+  console.log(
+    '  Hint: Windows refused to move the window. If the poker client runs as administrator,\n' +
+      '  run this tool as administrator too (the PokerTiler launcher already does).',
+  );
 }
 
 /** Moves a table to a slot's position, keeping the table's current size. */
@@ -352,6 +365,7 @@ function snapTo(table: Table, layout: Layout, slot: number): void {
   if (!rect || (table.rect.x === rect.x && table.rect.y === rect.y)) return;
   if (!win32.moveWindowTo(table.id, rect.x, rect.y)) {
     console.log(`FAILED to snap [${table.site}] "${table.title}" -> slot #${slot + 1}`);
+    hintElevation();
   }
 }
 
