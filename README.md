@@ -144,12 +144,21 @@ the main one have negative `x`/`y`.
 ## Poker rooms
 
 The rules that recognise each room's table windows live in [`sites.json`](sites.json), which
-ships with the tool and updates with it (the launcher runs `git pull`). Verified so far:
+ships with the tool and updates with it (the launcher runs `git pull`).
 
-| Room       | exe              | Table window class    | Lobby excluded by        |
-|------------|------------------|-----------------------|--------------------------|
-| PokerStars | `PokerStars.exe` | `GLFW30`              | title contains "Lobby" (its class is `#32770` anyway) |
-| Winamax    | `Winamax.exe`    | `Chrome_WidgetWin_1`  | title is exactly "Winamax" |
+| Room       | exe               | Tables are recognised by | Status |
+|------------|-------------------|--------------------------|--------|
+| PokerStars | `PokerStars.exe`  | class `GLFW30` (lobby is `#32770`) | verified |
+| Winamax    | `Winamax.exe`     | class `Chrome_WidgetWin_1`, title not exactly "Winamax" | verified |
+| iPoker skins | `PokerClient.exe` | title contains ` \| ` (`name id \| game \| ...`) | **unverified** |
+| CoinPoker  | `CoinPoker.exe`   | class `UnityWndClass` (lobby isn't Unity) | **unverified** |
+| ACR        | —                 | no reliable public data yet | not supported |
+| GGPoker    | —                 | deliberately not supported: GGPoker bans third-party table managers | — |
+
+Unverified rules come from public descriptions of those clients and are marked
+`"verified": false`; the launcher flags their tables with `*`. iPoker skins can use their own
+executable name, so the iPoker rule may not catch every skin. `test/sites.test.ts` checks the
+rules against sample window lists (real ones for the verified rooms).
 
 Window classes and titles can change between client versions. To add a room (GGPoker, iPoker
 skins/Optibet, CoinPoker, ACR...), open two or three of its tables plus its lobby and run

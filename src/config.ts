@@ -22,6 +22,8 @@ export interface SiteMatcher {
   /** Windows smaller than this are ignored (popups, dialogs). */
   minWidth?: number;
   minHeight?: number;
+  /** false = rule taken from public sources, not yet checked against the real client. */
+  verified?: boolean;
 }
 
 export interface Layout {
@@ -198,6 +200,10 @@ function parseSite(raw: unknown, path: string): SiteMatcher {
     if (value === undefined) continue;
     if (!isPositiveInt(value)) throw new ConfigError(`${path}.${key} must be a positive integer`);
     site[key] = value;
+  }
+  if (raw.verified !== undefined) {
+    if (typeof raw.verified !== 'boolean') throw new ConfigError(`${path}.verified must be true or false`);
+    site.verified = raw.verified;
   }
   return site;
 }

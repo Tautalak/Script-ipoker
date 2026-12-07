@@ -300,7 +300,12 @@ function describeDetected(config: Config): string {
     counts.set(table.site, (counts.get(table.site) ?? 0) + 1);
   }
   if (counts.size === 0) return 'ninguna (abre alguna mesa; si no aparece, usa V)';
-  return [...counts].map(([site, n]) => `${site} ${n}`).join(' · ');
+  const unverified = new Set(config.sites.filter((s) => s.verified === false).map((s) => s.name));
+  const parts = [...counts].map(([site, n]) => `${site}${unverified.has(site) ? '*' : ''} ${n}`);
+  const note = [...counts.keys()].some((site) => unverified.has(site))
+    ? '\n  (* regla sin verificar: comprueba con V que solo cuenta mesas)'
+    : '';
+  return parts.join(' · ') + note;
 }
 
 async function editLayoutsFromMenu(config: Config, configPath: string): Promise<void> {

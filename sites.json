@@ -5,7 +5,8 @@
     "classPattern": "^GLFW30$",
     "titleExcludePattern": "Lobby",
     "minWidth": 300,
-    "minHeight": 200
+    "minHeight": 200,
+    "verified": true
   },
   {
     "name": "winamax",
@@ -13,6 +14,23 @@
     "classPattern": "^Chrome_WidgetWin_1$",
     "titleExcludePattern": "^Winamax$",
     "minWidth": 300,
-    "minHeight": 200
+    "minHeight": 200,
+    "verified": true
+  },
+  {
+    "name": "ipoker",
+    "exe": "PokerClient.exe",
+    "titlePattern": " \\| ",
+    "minWidth": 300,
+    "minHeight": 200,
+    "verified": false
+  },
+  {
+    "name": "coinpoker",
+    "exe": "CoinPoker.exe",
+    "classPattern": "^UnityWndClass$",
+    "minWidth": 300,
+    "minHeight": 200,
+    "verified": false
   }
 ]
